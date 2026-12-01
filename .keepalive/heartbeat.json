@@ -1,4 +1,4 @@
 {
-  "ultimoHeartbeat": "2026-12-01T05:12:52.522Z",
+  "ultimoHeartbeat": "2026-12-01T15:58:13.145Z",
   "motivo": "Commit automático mensal: mantém o workflow agendado ativo (o GitHub desativa crons após 60 dias sem atividade no repositório)."
 }
