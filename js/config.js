@@ -1,33 +1,19 @@
 /** Dados fixos da aplicação. */
 
-/** Nomes exibidos, na ordem dos cartões. */
-const LISTA_PESSOAS = ["Vinicius", "Ausente", "Matheus", "Clarinha", "João"];
-
-/**
- * Vagas sem pessoa: aparecem na lista, mas ficam esmaecidas, não podem ser
- * marcadas como pagas e NÃO entram na contagem total (o mês pode fechar em 100%).
- */
-const LISTA_VAGAS = ["Ausente"];
-
-/**
- * Nomes antigos que ainda podem existir gravados no Supabase.
- * A leitura converte automaticamente para o nome atual, então o histórico
- * não se perde mesmo que a migração ainda não tenha sido rodada.
- * Migração definitiva: supabase/migrations/0002_renomear_pessoas.sql
- */
-const NOMES_LEGADOS = Object.freeze({
-  "Pedro": "Ausente",
-  "Lucas": "Clarinha"
-});
-
 const APP_CONFIG = Object.freeze({
   nomeApp: "TSUKI",
-  versaoDados: 2,
-  pessoas: Object.freeze(LISTA_PESSOAS),
-  vagas: Object.freeze(LISTA_VAGAS),
-  /** Quem realmente conta nas estatísticas (5 cartões, 4 mensalistas). */
-  ativos: Object.freeze(LISTA_PESSOAS.filter((nome) => !LISTA_VAGAS.includes(nome))),
-  nomesLegados: NOMES_LEGADOS,
+  versaoDados: 3,
+  /** Quantos anos além do atual podem ser marcados (pagamento adiantado). */
+  anosDeFolga: 1,
+  /**
+   * Reserva: só é usada enquanto a tabela "mensalistas" não existir no banco
+   * (supabase/sql/0003_mensalistas.sql). Depois disso, as pessoas são editadas
+   * no próprio site, pelo botão "Pessoas" do admin.
+   */
+  pessoasPadrao: Object.freeze(
+    ["Vinicius", "Pedro", "Matheus", "Clarinha", "João"].map((nome, i) =>
+      Object.freeze({ id: null, nome, ordem: i + 1, entrada: "2026-01-01", saida: null }))
+  ),
   meses: Object.freeze([
     "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
     "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
@@ -39,18 +25,23 @@ const APP_CONFIG = Object.freeze({
 });
 
 /**
- * Traduz um nome vindo do banco para o nome atual.
- * Devolve null quando o nome não pertence mais ao grupo (registro órfão).
+ * Um "período" é um número único por mês (ano * 12 + mês), o que torna
+ * trivial comparar e percorrer meses atravessando a virada do ano.
  */
-function nomeAtual(nome) {
-  if (typeof nome !== "string" || !nome) return null;
-  const traduzido = Object.prototype.hasOwnProperty.call(NOMES_LEGADOS, nome)
-    ? NOMES_LEGADOS[nome]
-    : nome;
-  return LISTA_PESSOAS.includes(traduzido) ? traduzido : null;
-}
-
-/** É uma vaga sem pessoa (não conta, não é clicável, não é gravada)? */
-function ehVaga(nome) {
-  return LISTA_VAGAS.includes(nome);
-}
+const Periodo = Object.freeze({
+  de: (ano, mes) => ano * 12 + mes,
+  ano: (p) => Math.floor(p / 12),
+  mes: (p) => p % 12,
+  atual() {
+    const hoje = new Date();
+    return Periodo.de(hoje.getFullYear(), hoje.getMonth());
+  },
+  /** "2027-03-01" -> período (null quando vazio). */
+  deData(data) {
+    if (!data) return null;
+    const [ano, mes] = data.split("-").map(Number);
+    return Periodo.de(ano, mes - 1);
+  },
+  paraData: (p) => `${Periodo.ano(p)}-${String(Periodo.mes(p) + 1).padStart(2, "0")}-01`,
+  rotulo: (p) => `${APP_CONFIG.mesesCurtos[Periodo.mes(p)]}/${Periodo.ano(p)}`
+});

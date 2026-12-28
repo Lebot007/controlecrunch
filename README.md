@@ -9,47 +9,29 @@ Supabase não estiver configurado.
 
 ---
 
-## ⚠️ Depois de atualizar o site, rode estes 2 SQL no Supabase
+## SQL do Supabase
 
-Dashboard → **SQL Editor** → *New query* → colar → **Run**:
+Dashboard → **SQL Editor** → *New query* → colar → **Run**, nesta ordem:
 
-| Arquivo | Para quê | Urgência |
+| Arquivo | Para quê | Situação |
 |---------|----------|----------|
-| [`supabase/sql/0001_renomear_pessoas.sql`](supabase/sql/0001_renomear_pessoas.sql) | Renomeia `Lucas → Clarinha` no banco (mantendo o histórico) e retira a vaga `Pedro → Ausente`, com backup | Média — o site já converte os nomes antigos sozinho |
-| [`supabase/sql/0002_keep_alive_cron.sql`](supabase/sql/0002_keep_alive_cron.sql) | Camada interna contra a pausa do plano Free | Opcional (o GitHub Actions já cobre) |
-
-Ambos são **idempotentes**: podem ser executados mais de uma vez.
+| [`0001_renomear_pessoas.sql`](supabase/sql/0001_renomear_pessoas.sql) | Migração antiga de nomes | Já aplicado; **não rodar de novo** |
+| [`0002_keep_alive_cron.sql`](supabase/sql/0002_keep_alive_cron.sql) | Segunda camada contra a pausa do plano Free | Opcional (o GitHub Actions já cobre) |
+| [`0003_mensalistas.sql`](supabase/sql/0003_mensalistas.sql) | Pessoas no banco e entrada do Pedro | **Obrigatório**, antes de publicar esta versão |
+| [`0004_trava_duplicados.sql`](supabase/sql/0004_trava_duplicados.sql) | Impede o mesmo mês gravado duas vezes | **Obrigatório** |
 
 ---
 
-## O grupo
+## Uso do admin
 
-| # | Cartão | Conta nas estatísticas? |
-|---|--------|--------------------------|
-| 01 | Vinicius | ✅ |
-| 02 | **Ausente** *(vaga)* | ❌ esmaecido, não clicável, sem switch |
-| 03 | Matheus | ✅ |
-| 04 | Clarinha | ✅ |
-| 05 | João | ✅ |
+- **Ano:** as setas ao lado do ano vão até o ano seguinte ao atual.
+- **Pago até…:** marca de uma vez os meses em aberto da pessoa até o mês escolhido.
+- **Pessoas:** renomeia (o histórico vai junto), adiciona e define entrada e saída.
+  Cada pessoa só conta entre a entrada e o último mês. Quem tem pagamentos não
+  pode ser removido, apenas encerrado.
 
-Total: **4 mensalistas** em 5 cartões — por isso o anel consegue chegar a 100%.
-
-### Trocar nomes / abrir ou fechar uma vaga
-
-Tudo fica em [`js/config.js`](js/config.js):
-
-```js
-const LISTA_PESSOAS = ["Vinicius", "Ausente", "Matheus", "Clarinha", "João"];
-const LISTA_VAGAS   = ["Ausente"];                 // quem é vaga (não conta)
-const NOMES_LEGADOS = { "Pedro": "Ausente", "Lucas": "Clarinha" };
-```
-
-- **Renomear alguém:** troque o nome em `LISTA_PESSOAS` e adicione o antigo em
-  `NOMES_LEGADOS`. O histórico continua aparecendo na hora (a leitura traduz o
-  nome antigo) e, para o banco ficar limpo, rode um SQL de `update`.
-- **Fechar uma vaga** (chegou alguém): tire o nome de `LISTA_VAGAS` e coloque o
-  nome novo em `LISTA_PESSOAS` — o cartão volta a ser clicável e a contar.
-- Nomes com acento funcionam normalmente (`João`).
+A lista `pessoasPadrao` em [`js/config.js`](js/config.js) só é usada enquanto o
+SQL 0003 não foi aplicado.
 
 ---
 
@@ -57,12 +39,12 @@ const NOMES_LEGADOS = { "Pedro": "Ausente", "Lucas": "Clarinha" };
 
 ```
 index.html            estrutura + boot inline
-css/style.css         tema TSUKI (laranja/preto), animações, vaga e esqueleto
-js/config.js          nomes, vagas, nomes legados, meses
+css/style.css         tema TSUKI (laranja/preto), animações e esqueleto
+js/config.js          meses, períodos e pessoas de reserva
 js/supabase-client.js URL + chave publishable, SDK assíncrono, helpers de rede
 js/auth.js            Supabase Auth (admin = UID fixo)
 js/storage.js         adapters: Supabase (REST direto) / localStorage + cache
-js/service.js         regras de negócio (contagens, alternância, assinatura)
+js/service.js         regras de negócio (contagens, pago até, pessoas)
 js/ui.js              renderização, meses, resumo, login, toasts
 js/fx.js              brasas em canvas (pausa com a aba oculta)
 js/app.js             orquestra a inicialização
@@ -88,7 +70,7 @@ create table if not exists public.pagamentos (
   mes    integer not null check (mes between 0 and 11),  -- 0 = janeiro
   ano    integer not null,
   pago   boolean not null default true,
-  unique (pessoa, mes, ano)
+  unique (pessoa, mes, ano)                              -- SQL 0004
 );
 
 alter table public.pagamentos enable row level security;
@@ -114,7 +96,7 @@ O app foi montado para **não esperar rede para aparecer**:
 2. **Leitura inicial por `fetch` direto no PostgREST**, sem depender do SDK. O
    site mostra os dados mesmo que o CDN esteja lento ou fora do ar.
 3. **`stale-while-revalidate`**: pinta na hora com o último estado salvo no
-   navegador (`tsuki.cache.v1`) e corrige quando o servidor responde.
+   navegador (`tsuki.cache.v2`) e corrige quando o servidor responde.
 4. **Auth e dados em paralelo** (`Promise.allSettled`), nunca em série.
 5. **`preconnect`** para Supabase, CDN e fontes; **fontes não bloqueantes**.
 6. **CSS de boot inline** + overlay `carregando…`: nunca aparece tela branca.

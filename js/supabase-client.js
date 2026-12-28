@@ -8,6 +8,8 @@ const SUPABASE_CONFIG = {
   anonKey: "sb_publishable_BEAyL4CwDIUE1S_IezxudA_GcR9CeZr",
   /** Tabela principal (usada também pela leitura direta via PostgREST). */
   tabela: "pagamentos",
+  /** Pessoas do grupo (supabase/sql/0003_mensalistas.sql). */
+  tabelaPessoas: "mensalistas",
   /** Prazo das leituras de rede, em ms. */
   tempoLimiteMs: 15000
 };

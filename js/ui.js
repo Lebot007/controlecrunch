@@ -1,12 +1,14 @@
 /** Camada de interface: renderização, eventos, microinterações e estado de acesso. */
 const UI = (() => {
-  const { pessoas, ativos, meses, mesesCurtos } = APP_CONFIG;
+  const { meses, mesesCurtos } = APP_CONFIG;
   const reduzido = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const ANO = PaymentService.anoAtual;
   const CIRCUNFERENCIA = 2 * Math.PI * 66;
-  const CHAVE_UI = "tsuki.ui.v1";
+  const CHAVE_UI = "tsuki.ui.v2";
 
   let mesAtual = new Date().getMonth();
+  let anoAtual = new Date().getFullYear();
+  const periodoAtual = () => Periodo.de(anoAtual, mesAtual);
+  const membrosDoMes = () => PaymentService.membros(periodoAtual());
   let ultimoFoco = null;
   let estadoRede = "ocioso";       // ocioso | sincronizando | online | offline | erro
   let assinaturaAtual = null;      // evita re-renderizar (e re-animar) sem mudança
@@ -25,30 +27,30 @@ const UI = (() => {
     "rail", "railPrev", "railNext", "listaPessoas", "listaContagem",
     "resumoMes", "resumoAno", "ringFill", "barFill", "bar",
     "pctNum", "nPagos", "nPendentes", "resumoTexto",
-    "pillResumo", "anoGrande", "grupoTag", "toast",
+    "pillResumo", "anoGrande", "anoPrev", "anoNext", "grupoTag", "toast",
     "btnEntrar", "btnSair", "loginModal", "loginForm",
-    "loginEmail", "loginSenha", "loginErro", "loginSubmit", "btnFecharLogin", "btnVerSenha"
+    "loginEmail", "loginSenha", "loginErro", "loginSubmit", "btnFecharLogin", "btnVerSenha",
+    "btnPessoas", "pessoasModal", "pessoasLista", "pessoasErro", "btnNovaPessoa",
+    "ateModal", "ateForm", "ateTitulo", "ateMes", "atePrevia", "ateErro", "ateSubmit"
   ];
 
   const ICONE_CHECK =
     `<svg class="ic ic-paga" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
   const ICONE_RELOGIO =
     `<svg class="ic ic-pendente" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>`;
-  const ICONE_VAGA =
-    `<svg class="ic ic-vaga" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.3"/><path d="M5.6 19.2a6.4 6.4 0 0 1 12.8 0M4.2 4.2l15.6 15.6"/></svg>`;
-  const ICONE_VAGA_AVATAR =
-    `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.4" r="3.6"/><path d="M5 20a7 7 0 0 1 14 0M3.6 3.6l16.8 16.8"/></svg>`;
+  /** Nomes são editáveis: sempre escapar antes de montar HTML. */
+  const escapar = (texto) => String(texto).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
   /* ─────────── inicialização ─────────── */
   function iniciar() {
     REF_IDS.forEach((id) => { el[id] = document.getElementById(id); });
-    el.anoGrande.textContent = ANO;
-    if (el.grupoTag) el.grupoTag.textContent = `Grupo de ${ativos.length}`;
-    mesAtual = mesPreferido();
+    ({ ano: anoAtual, mes: mesAtual } = periodoPreferido());
     construirChips();
     selecionarMes(mesAtual, { primeiraVez: true });
     ligarEventosGlobais();
     ligarEventosAutenticacao();
+    ligarEventosGrupo();
     definirEstadoRede(estadoRede);
   }
 
@@ -81,7 +83,7 @@ const UI = (() => {
     if (!el.listaPessoas) return;
     if (!forcar && el.listaPessoas.childElementCount) return;
     const frag = document.createDocumentFragment();
-    pessoas.forEach((_, i) => {
+    APP_CONFIG.pessoasPadrao.forEach((_, i) => {
       const card = document.createElement("article");
       card.className = "pessoa skeleton";
       card.setAttribute("aria-hidden", "true");
@@ -116,7 +118,7 @@ const UI = (() => {
     assinaturaAtual = null;
   }
 
-  const assinaturaAtualDe = () => `${mesAtual}|${PaymentService.assinatura()}`;
+  const assinaturaAtualDe = () => `${periodoAtual()}|${PaymentService.assinatura()}`;
 
   /* ─────────── meses ─────────── */
   function construirChips() {
@@ -138,7 +140,8 @@ const UI = (() => {
 
   function selecionarMes(indice, opcoes = {}) {
     mesAtual = indice;
-    salvarMesPreferido(indice);
+    salvarPeriodoPreferido();
+    atualizarSeletorDeAno();
 
     chips.forEach((chip, i) => {
       const ativo = i === indice;
@@ -149,7 +152,7 @@ const UI = (() => {
     el.listaPessoas.setAttribute("aria-labelledby", `mes-${indice}`);
 
     el.resumoMes.textContent = meses[indice];
-    el.resumoAno.textContent = `· ${ANO}`;
+    el.resumoAno.textContent = `· ${anoAtual}`;
     if (!opcoes.primeiraVez && !reduzido) retrucar(el.resumoMes, "troca");
 
     renderizarCartoes();
@@ -157,7 +160,23 @@ const UI = (() => {
     atualizarDots();
     atualizarPill();
     rolarChipAtivo(opcoes.primeiraVez);
-    document.title = `TSUKI · ${meses[indice]} ${ANO}`;
+    document.title = `TSUKI · ${meses[indice]} ${anoAtual}`;
+  }
+
+  /* ─────────── ano ─────────── */
+  function atualizarSeletorDeAno() {
+    const { min, max } = PaymentService.limitesDeAno();
+    el.anoGrande.textContent = anoAtual;
+    el.anoPrev.disabled = anoAtual <= min;
+    el.anoNext.disabled = anoAtual >= max;
+  }
+
+  function mudarAno(passo) {
+    const { min, max } = PaymentService.limitesDeAno();
+    const novo = Math.min(max, Math.max(min, anoAtual + passo));
+    if (novo === anoAtual) return;
+    anoAtual = novo;
+    selecionarMes(mesAtual);
   }
 
   function rolarChipAtivo(imediato) {
@@ -178,80 +197,86 @@ const UI = (() => {
     const admin = AuthService.ehAdmin();
     const frag = document.createDocumentFragment();
 
-    pessoas.forEach((nome, i) => {
-      const vaga = ehVaga(nome);
-      const pago = !vaga && PaymentService.estaPago(mesAtual, nome);
+    const membros = membrosDoMes();
+    membros.forEach((nome, i) => {
+      const pago = PaymentService.estaPago(periodoAtual(), nome);
       const card = document.createElement("article");
-      card.className = "pessoa" + (pago ? " is-paga" : "") + (vaga ? " is-vaga" : "");
+      card.className = "pessoa" + (pago ? " is-paga" : "");
       card.dataset.pessoa = nome;
       card.style.setProperty("--i", i);
-
-      if (vaga) {
-        card.innerHTML = `
-        <span class="pessoa-num" aria-hidden="true">${String(i + 1).padStart(2, "0")}</span>
-        <div class="pessoa-avatar av-vaga" aria-hidden="true">${ICONE_VAGA_AVATAR}</div>
-        <div class="pessoa-info">
-          <h3>${nome}</h3>
-          <p class="pessoa-status">
-            ${ICONE_VAGA}
-            <span class="status-txt">Vaga sem mensalista</span>
-          </p>
-        </div>
-        <span class="vaga-selo mono" title="Não há ninguém nesta vaga" aria-hidden="true">vaga</span>`;
-        frag.appendChild(card);
-        return;
-      }
 
       card.innerHTML = `
         <span class="pessoa-num" aria-hidden="true">${String(i + 1).padStart(2, "0")}</span>
         <div class="pessoa-avatar" aria-hidden="true">
-          <span>${nome.charAt(0)}</span>
+          <span>${escapar([...nome][0])}</span>
           <span class="av-check"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span>
         </div>
         <div class="pessoa-info">
-          <h3>${nome}</h3>
+          <h3>${escapar(nome)}</h3>
           <p class="pessoa-status">
             ${ICONE_CHECK}${ICONE_RELOGIO}
-            <span class="status-txt">${pago ? "Pagamento confirmado" : "Pagamento pendente"}</span>
+            <span class="status-txt">${textoStatus(nome, pago)}</span>
           </p>
+          <button class="btn-ate mono" type="button"
+                  aria-label="Marcar ${escapar(nome)} como pago até um mês">Pago até…</button>
         </div>
         <button class="switch" type="button" role="switch"
                 aria-checked="${pago}"
                 aria-disabled="${!admin}"
-                aria-label="${rotuloSwitch(nome, pago)}">
+                aria-label="${escapar(rotuloSwitch(nome, pago))}">
           <span class="knob">
             <svg class="knob-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
             <svg class="knob-lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="10.5" width="13" height="9" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
           </span>
         </button>`;
       card.addEventListener("click", () => alternar(nome, card));
+      card.querySelector(".btn-ate").addEventListener("click", (e) => {
+        e.stopPropagation();
+        abrirPagoAte(nome);
+      });
       frag.appendChild(card);
     });
+    if (!membros.length) {
+      const vazio = document.createElement("p");
+      vazio.className = "lista-vazia";
+      vazio.textContent = "Ninguém fazia parte do grupo neste mês.";
+      frag.appendChild(vazio);
+    }
 
     el.listaPessoas.replaceChildren(frag);
-    el.listaContagem.textContent = `${ativos.length} pessoas · ${meses[mesAtual]}`;
+    el.listaContagem.textContent = `${contarPessoas(membros.length)} · ${meses[mesAtual]}`;
     assinaturaAtual = assinaturaAtualDe();
+  }
+
+  const contarPessoas = (n) => `${n} ${n === 1 ? "pessoa" : "pessoas"}`;
+
+  /** Quem pagou adiantado mostra até quando está coberto. */
+  function textoStatus(nome, pago) {
+    if (!pago) return "Pagamento pendente";
+    const ate = PaymentService.pagoAte(nome);
+    return ate !== null && ate > Periodo.atual() && ate >= periodoAtual()
+      ? `Pago até ${Periodo.rotulo(ate)}`
+      : "Pagamento confirmado";
   }
 
   const rotuloSwitch = (nome, pago) =>
     pago
-      ? `Desmarcar pagamento de ${nome} em ${meses[mesAtual]}`
-      : `Marcar ${nome} como pago em ${meses[mesAtual]}`;
+      ? `Desmarcar pagamento de ${nome} em ${meses[mesAtual]} de ${anoAtual}`
+      : `Marcar ${nome} como pago em ${meses[mesAtual]} de ${anoAtual}`;
 
   /* ─────────── alternância de pagamento ─────────── */
   async function alternar(nome, card) {
-    if (ehVaga(nome)) return; // vaga não tem pagamento
-
     if (!AuthService.ehAdmin()) {
       avisarBloqueio(card);
       return;
     }
 
     const estavaPago = card.classList.contains("is-paga");
+    const gravacao = PaymentService.alternar(periodoAtual(), nome); // já muda o estado local
     aplicarEstado(card, nome, !estavaPago);
 
     try {
-      await PaymentService.alternar(mesAtual, nome);
+      await gravacao;
       atualizarResumo();
       atualizarDots();
       atualizarPill();
@@ -275,8 +300,7 @@ const UI = (() => {
     const botao = card.querySelector(".switch");
     botao.setAttribute("aria-checked", String(pago));
     botao.setAttribute("aria-label", rotuloSwitch(nome, pago));
-    card.querySelector(".status-txt").textContent =
-      pago ? "Pagamento confirmado" : "Pagamento pendente";
+    card.querySelector(".status-txt").textContent = textoStatus(nome, pago);
 
     if (pago && !reduzido) {
       retrucar(card, "flash");
@@ -303,10 +327,11 @@ const UI = (() => {
 
   /* ─────────── resumo ─────────── */
   function atualizarResumo() {
-    const total = ativos.length;
-    const pagos = PaymentService.contagemPagos(mesAtual);
+    const total = membrosDoMes().length;
+    const pagos = PaymentService.contagemPagos(periodoAtual());
     const pendentes = total - pagos;
-    const pct = Math.round((pagos / total) * 100);
+    const pct = total ? Math.round((pagos / total) * 100) : 0;
+    el.grupoTag.textContent = `Grupo de ${total}`;
 
     el.ringFill.style.strokeDashoffset = CIRCUNFERENCIA * (1 - pct / 100);
     el.barFill.style.width = `${pct}%`;
@@ -343,22 +368,23 @@ const UI = (() => {
   }
 
   function atualizarDots() {
-    const total = ativos.length;
     meses.forEach((_, i) => {
-      const n = PaymentService.contagemPagos(i);
+      const periodo = Periodo.de(anoAtual, i);
+      const total = PaymentService.membros(periodo).length;
+      const n = PaymentService.contagemPagos(periodo);
       chips[i].dataset.nivel = n === 0 ? "nenhum" : n === total ? "completo" : "parcial";
     });
   }
 
   function atualizarPill() {
-    const pagos = PaymentService.contagemPagos(mesAtual);
+    const pagos = PaymentService.contagemPagos(periodoAtual());
     const selo = estadoRede === "sincronizando"
       ? '<i class="pill-dot sync" aria-hidden="true"></i>'
       : (estadoRede === "offline" || estadoRede === "erro")
         ? '<i class="pill-dot off" aria-hidden="true"></i>'
         : "";
     el.pillResumo.innerHTML =
-      `${selo}${mesesCurtos[mesAtual]} · <b>${pagos}/${ativos.length}</b> pagos`;
+      `${selo}${mesesCurtos[mesAtual]} · <b>${pagos}/${membrosDoMes().length}</b> pagos`;
   }
 
   /* ─────────── modo admin / visitante ─────────── */
@@ -373,6 +399,7 @@ const UI = (() => {
   function sincronizar() {
     if (!el.listaPessoas) return;
     if (assinaturaAtualDe() !== assinaturaAtual) renderizarCartoes();
+    atualizarSeletorDeAno();
     atualizarResumo();
     atualizarDots();
     atualizarPill();
@@ -456,6 +483,174 @@ const UI = (() => {
     }
   }
 
+  /* ─────────── janelas do admin ─────────── */
+  function abrirModal(modal, foco) {
+    ultimoFoco = document.activeElement;
+    modal.classList.add("aberto");
+    setTimeout(() => foco?.focus(), 80);
+  }
+
+  function fecharModal(modal) {
+    if (!modal.classList.contains("aberto")) return;
+    modal.classList.remove("aberto");
+    if (ultimoFoco?.isConnected) ultimoFoco.focus();
+  }
+
+  function mensagemErroGravacao(erro) {
+    if (erro?.code === "23505") return "Já existe esse registro. Recarregue a página e confira.";
+    if (erro?.code === "23503") return "Essa pessoa tem pagamentos registrados e não pode ser removida.";
+    if (erro?.code === "42501") return "Sem permissão. Saia e entre de novo como admin.";
+    return "Não foi possível salvar. Confira a conexão e tente de novo.";
+  }
+
+  function ligarEventosGrupo() {
+    [el.pessoasModal, el.ateModal].forEach((modal) => {
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal || e.target.closest("[data-fechar]")) fecharModal(modal);
+      });
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      fecharModal(el.pessoasModal);
+      fecharModal(el.ateModal);
+    });
+    el.btnPessoas.addEventListener("click", abrirPessoas);
+    el.btnNovaPessoa.addEventListener("click", () => {
+      const linha = criarLinhaPessoa(null);
+      el.pessoasLista.appendChild(linha);
+      linha.querySelector("input").focus();
+    });
+    el.ateMes.addEventListener("change", atualizarPreviaAte);
+    el.ateForm.addEventListener("submit", enviarPagoAte);
+  }
+
+  /* ── "Pago até": marca vários meses de uma vez ── */
+  let pessoaAte = null;
+
+  function abrirPagoAte(nome) {
+    if (!AuthService.ehAdmin()) return;
+    const abertos = PaymentService.mesesEmAberto(nome, PaymentService.ultimoPeriodo());
+    if (!abertos.length) {
+      mostrarToast(`${nome} já está com tudo pago até ${Periodo.rotulo(PaymentService.ultimoPeriodo())}.`);
+      return;
+    }
+    pessoaAte = nome;
+    el.ateTitulo.textContent = nome;
+    el.ateErro.textContent = "";
+    el.ateMes.replaceChildren(...abertos.map((p) => new Option(Periodo.rotulo(p), p)));
+    el.ateMes.value = abertos.find((p) => p >= periodoAtual()) ?? abertos.at(-1);
+    atualizarPreviaAte();
+    abrirModal(el.ateModal, el.ateMes);
+  }
+
+  function atualizarPreviaAte() {
+    const lista = PaymentService.mesesEmAberto(pessoaAte, Number(el.ateMes.value));
+    el.atePrevia.textContent =
+      `${lista.length === 1 ? "Vai marcar 1 mês" : `Vai marcar ${lista.length} meses`}: ` +
+      lista.map(Periodo.rotulo).join(", ") + ".";
+  }
+
+  async function enviarPagoAte(e) {
+    e.preventDefault();
+    const nome = pessoaAte;
+    const ate = Number(el.ateMes.value);
+    el.ateSubmit.disabled = true;
+    el.ateErro.textContent = "";
+    try {
+      await PaymentService.marcarAte(nome, ate);
+      sincronizar();
+      fecharModal(el.ateModal);
+      mostrarToast(`${nome}: pago até ${Periodo.rotulo(ate)}.`);
+    } catch (erro) {
+      console.error("TSUKI: falha ao marcar vários meses.", erro);
+      el.ateErro.textContent = mensagemErroGravacao(erro);
+    } finally {
+      el.ateSubmit.disabled = false;
+    }
+  }
+
+  /* ── Pessoas do grupo ── */
+  function abrirPessoas() {
+    if (!PaymentService.pessoasEditaveis()) {
+      mostrarToast("Falta rodar o SQL 0003 no Supabase para editar as pessoas.");
+      return;
+    }
+    renderizarPessoas();
+    abrirModal(el.pessoasModal, el.pessoasLista.querySelector("input"));
+  }
+
+  function renderizarPessoas() {
+    el.pessoasErro.textContent = "";
+    el.pessoasLista.replaceChildren(...PaymentService.pessoas().map(criarLinhaPessoa));
+  }
+
+  function criarLinhaPessoa(pessoa) {
+    const linha = document.createElement("form");
+    linha.className = "pessoa-linha";
+    linha.innerHTML = `
+      <label class="login-campo campo-nome"><span>Nome</span>
+        <input name="nome" maxlength="40" required autocomplete="off"></label>
+      <label class="login-campo"><span>Entrou em</span><select name="entrada"></select></label>
+      <label class="login-campo"><span>Último mês</span><select name="saida"></select></label>
+      <div class="pessoa-acoes">
+        <button class="btn-remover mono" type="button">Remover</button>
+        <button class="btn-salvar mono" type="submit">Salvar</button>
+      </div>`;
+    const { nome, entrada, saida } = linha.elements;
+    const min = Periodo.de(PaymentService.limitesDeAno().min, 0);
+    const opcoes = [];
+    for (let p = min; p <= PaymentService.ultimoPeriodo(); p += 1) opcoes.push(p);
+    entrada.append(...opcoes.map((p) => new Option(Periodo.rotulo(p), Periodo.paraData(p))));
+    saida.append(new Option("Continua", ""),
+      ...opcoes.map((p) => new Option(Periodo.rotulo(p), Periodo.paraData(p))));
+
+    nome.value = pessoa?.nome ?? "";
+    entrada.value = pessoa?.entrada ?? Periodo.paraData(Periodo.atual());
+    saida.value = pessoa?.saida ?? "";
+
+    const remover = linha.querySelector(".btn-remover");
+    remover.hidden = !!pessoa && PaymentService.temPagamentos(pessoa.nome);
+    remover.addEventListener("click", () => {
+      if (!pessoa) { linha.remove(); return; }
+      gravarPessoa(linha, () => PaymentService.removerPessoa(pessoa), `${pessoa.nome} saiu da lista.`);
+    });
+
+    linha.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const novo = nome.value.trim();
+      if (!novo) { el.pessoasErro.textContent = "Informe o nome."; return; }
+      if (PaymentService.pessoas().some((p) =>
+        p.id !== pessoa?.id && p.nome.toLowerCase() === novo.toLowerCase())) {
+        el.pessoasErro.textContent = `Já existe alguém chamado ${novo}.`;
+        return;
+      }
+      if (saida.value && saida.value < entrada.value) {
+        el.pessoasErro.textContent = "O último mês não pode ser antes da entrada.";
+        return;
+      }
+      const dados = { nome: novo, entrada: entrada.value, saida: saida.value || null };
+      if (pessoa) Object.assign(dados, { id: pessoa.id, ordem: pessoa.ordem });
+      gravarPessoa(linha, () => PaymentService.salvarPessoa(dados), `${novo}: alteração salva.`);
+    });
+    return linha;
+  }
+
+  async function gravarPessoa(linha, acao, mensagem) {
+    const botoes = linha.querySelectorAll("button");
+    botoes.forEach((b) => { b.disabled = true; });
+    el.pessoasErro.textContent = "";
+    try {
+      await acao();
+      sincronizar();
+      renderizarPessoas();
+      mostrarToast(mensagem);
+    } catch (erro) {
+      console.error("TSUKI: falha ao salvar pessoa.", erro);
+      el.pessoasErro.textContent = mensagemErroGravacao(erro);
+      botoes.forEach((b) => { b.disabled = false; });
+    }
+  }
+
   /* ─────────── utilidades ─────────── */
   function retrucar(elemento, classe) {
     elemento.classList.remove(classe);
@@ -470,24 +665,31 @@ const UI = (() => {
     el.toast._tempo = setTimeout(() => el.toast.classList.remove("visivel"), 2600);
   }
 
-  function mesPreferido() {
+  /** Reabre no último mês visto; quando o mês vira, volta sozinho para o atual. */
+  function periodoPreferido() {
+    const hoje = Periodo.atual();
+    let periodo = hoje;
     try {
       const salvo = JSON.parse(localStorage.getItem(CHAVE_UI));
-      if (salvo && Number.isInteger(salvo.mes) && salvo.mes >= 0 && salvo.mes <= 11) {
-        return salvo.mes;
-      }
+      if (salvo?.vistoEm === hoje && Number.isInteger(salvo.periodo)) periodo = salvo.periodo;
     } catch { /* ignora */ }
-    return new Date().getMonth();
+    return { ano: Periodo.ano(periodo), mes: Periodo.mes(periodo) };
   }
 
-  function salvarMesPreferido(mes) {
-    try { localStorage.setItem(CHAVE_UI, JSON.stringify({ mes })); } catch { /* ignora */ }
+  function salvarPeriodoPreferido() {
+    try {
+      localStorage.setItem(CHAVE_UI, JSON.stringify({
+        periodo: periodoAtual(), vistoEm: Periodo.atual()
+      }));
+    } catch { /* ignora */ }
   }
 
   /* ─────────── rail: setas + teclado ─────────── */
   let setasAgendadas = false;
 
   function ligarEventosGlobais() {
+    el.anoPrev.addEventListener("click", () => mudarAno(-1));
+    el.anoNext.addEventListener("click", () => mudarAno(1));
     el.railPrev.addEventListener("click", () => deslocarRail(-1));
     el.railNext.addEventListener("click", () => deslocarRail(1));
     el.rail.addEventListener("scroll", agendarSetas, { passive: true });

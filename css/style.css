@@ -155,7 +155,8 @@ body.pronto .app{opacity:1;transform:none}
 }
 .btn-sair:hover{color:#ff9d9d;border-color:rgba(255,140,140,.4)}
 .modo-admin .btn-entrar{display:none}
-.modo-visitante .admin-pill,.modo-visitante .btn-sair{display:none}
+.modo-visitante .admin-pill,.modo-visitante .btn-sair,
+.modo-visitante .btn-pessoas,.modo-visitante .btn-ate{display:none}
 
 /* ═══════════════ CONTEÚDO ═══════════════ */
 .conteudo{
@@ -351,31 +352,6 @@ h1 em::after{
 .pessoa.flash{animation:flashCard .6s ease}
 @keyframes flashCard{0%{box-shadow:0 0 0 0 var(--laranja-glow)}100%{box-shadow:0 0 0 18px transparent}}
 
-/* ── Vaga sem pessoa (cartão inativo: não conta e não é clicável) ── */
-.pessoa.is-vaga{
-  cursor:default;opacity:.55;
-  border-style:dashed;border-color:rgba(255,255,255,.12);
-  background:linear-gradient(180deg,rgba(255,255,255,.025),rgba(255,255,255,.008));
-  box-shadow:none;
-  animation-name:entrarVaga;
-}
-@keyframes entrarVaga{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:.55;transform:none}}
-.pessoa.is-vaga::before{background:rgba(255,255,255,.09);box-shadow:none}
-.pessoa.is-vaga:hover,.pessoa.is-vaga:active{transform:none;border-color:rgba(255,255,255,.12);box-shadow:none}
-.pessoa.is-vaga .pessoa-info h3{color:var(--txt-2);letter-spacing:.16em}
-.pessoa.is-vaga .pessoa-status{color:var(--txt-3)}
-.pessoa.is-vaga .pessoa-avatar.av-vaga{
-  border-style:dashed;border-color:rgba(255,255,255,.14);
-  background:repeating-linear-gradient(135deg,#1a1a22 0 6px,#141419 6px 12px);
-}
-.av-vaga svg{width:24px;height:24px;fill:none;stroke:var(--txt-3);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.ic-vaga{stroke:var(--txt-3);fill:none}
-.vaga-selo{
-  width:58px;height:32px;flex-shrink:0;border-radius:99px;
-  display:grid;place-items:center;
-  border:1px dashed rgba(255,255,255,.16);background:rgba(255,255,255,.02);
-  font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--txt-3);
-}
 .pessoa.skeleton{
   cursor:default;pointer-events:none;
   border-style:dashed;background:rgba(255,255,255,.02);box-shadow:none;
@@ -413,7 +389,6 @@ h1 em::after{
 .btn-recarregar:hover{background:rgba(255,107,28,.2);border-color:var(--laranja);transform:translateY(-1px)}
 
 @media (prefers-reduced-motion:reduce){
-  .pessoa.is-vaga{animation:none}
   .pessoa.skeleton .sk{animation:none}
   .pill-dot.sync{animation:none}
 }
@@ -618,6 +593,37 @@ h1 em::after{
   letter-spacing:.22em;text-transform:uppercase;color:var(--txt-3);
 }
 
+/* ═══════════════ ANO, PAGO ATÉ E PESSOAS ═══════════════ */
+.ano-nav{display:flex;align-items:center;gap:8px}
+.btn-pessoas,.btn-ate,.btn-salvar,.btn-remover,.btn-nova{
+  font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+  border:1px solid rgba(255,107,28,.4);border-radius:999px;
+  background:var(--laranja-suave);color:var(--laranja-claro);
+  padding:8px 14px;transition:background .25s, border-color .25s;
+}
+.btn-pessoas:hover,.btn-ate:hover,.btn-salvar:hover,.btn-nova:hover{background:rgba(255,107,28,.22)}
+.btn-ate{margin-top:10px;padding:6px 12px;font-size:10.5px}
+.btn-remover{background:transparent;border-color:var(--line-2);color:var(--txt-2)}
+.btn-remover:hover{color:#ff9d9d;border-color:rgba(255,140,140,.4)}
+.btn-remover[hidden]{display:none}
+.btn-nova{width:100%;border-style:dashed;padding:12px}
+.lista-vazia{grid-column:1/-1;padding:28px 0;color:var(--txt-2)}
+.ate-previa{font-size:13.5px;color:var(--txt-2);margin-bottom:8px}
+.login-campo select{
+  width:100%;padding:12px 14px;border-radius:11px;
+  background:#0e0e13;border:1px solid var(--line-2);color:var(--txt);
+  font-family:var(--fonte-corpo);font-size:14.5px;
+}
+.login-campo select:focus{outline:none;border-color:var(--laranja);box-shadow:0 0 0 3px rgba(255,107,28,.18)}
+.login-card.card-largo{width:min(760px,100%)}
+.pessoa-linha{
+  display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) auto;
+  gap:12px;align-items:end;padding:14px 0;border-top:1px solid var(--line);
+}
+.pessoa-linha .login-campo{margin-bottom:0}
+.pessoa-linha .login-campo span{letter-spacing:.12em}
+.pessoa-acoes{display:flex;gap:8px;justify-content:flex-end;padding-bottom:5px}
+
 /* ═══════════════ RESPONSIVO ═══════════════ */
 @media (max-width:1020px){
   .painel{grid-template-columns:1fr}
@@ -638,7 +644,7 @@ h1 em::after{
 @media (max-width:640px){
   .titulo-bloco{flex-direction:column;align-items:flex-start}
   .titulo-lado{flex-direction:row;align-items:center;gap:18px}
-  .topo-tag{display:none}
+  .topo-tag,.modo-admin .admin-pill{display:none}
   .btn-entrar{padding:7px 12px;font-size:11px}
   .resumo{grid-template-columns:1fr;grid-template-areas:"head" "ring" "stats" "bar" "texto"}
   .ring-wrap{margin-inline:auto}
@@ -646,6 +652,8 @@ h1 em::after{
   .pessoa-avatar{width:46px;height:46px}
   .mes-chip{min-width:62px;padding:8px 12px 7px}
   .login-card{padding:28px 20px 22px}
+  .pessoa-linha{grid-template-columns:1fr 1fr}
+  .campo-nome,.pessoa-acoes{grid-column:1/-1}
 }
 @media (min-width:1600px){
   .conteudo{width:min(1360px, 100% - 48px)}

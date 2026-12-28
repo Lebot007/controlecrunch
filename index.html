@@ -76,6 +76,7 @@
           Entrar
         </button>
         <span class="admin-pill mono">admin</span>
+        <button class="btn-pessoas mono" id="btnPessoas" type="button">Pessoas</button>
         <button class="btn-sair mono" id="btnSair" type="button">Sair</button>
       </div>
     </header>
@@ -84,12 +85,20 @@
       <!-- ══════════ TÍTULO ══════════ -->
       <section class="titulo-bloco">
         <div class="titulo-texto">
-          <p class="overline"><span class="pulso" aria-hidden="true"></span>Sistema de mensalidades · <span id="grupoTag">Grupo de 4</span></p>
+          <p class="overline"><span class="pulso" aria-hidden="true"></span>Sistema de mensalidades · <span id="grupoTag">Grupo</span></p>
           <h1>Controle de <em>pagamentos</em></h1>
           <p class="subtitulo">Marque quem já pagou a mensalidade de cada mês. Simples, rápido e sempre à mão.</p>
         </div>
         <div class="titulo-lado">
-          <span class="ano-grande mono" id="anoGrande">—</span>
+          <div class="ano-nav" role="group" aria-label="Selecionar ano">
+            <button class="rail-btn" id="anoPrev" type="button" aria-label="Ano anterior">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>
+            </button>
+            <span class="ano-grande mono" id="anoGrande" aria-live="polite">—</span>
+            <button class="rail-btn" id="anoNext" type="button" aria-label="Próximo ano">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg>
+            </button>
+          </div>
           <div class="slashes" aria-hidden="true"><i></i><i></i><i></i></div>
         </div>
       </section>
@@ -138,7 +147,7 @@
             </div>
             <div class="stat stat-pendentes">
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
-              <div><b id="nPendentes">4</b><span>Pendentes</span></div>
+              <div><b id="nPendentes">0</b><span>Pendentes</span></div>
             </div>
           </div>
 
@@ -153,7 +162,7 @@
         <section class="lista" aria-label="Mensalistas do mês">
           <div class="lista-head">
             <span class="overline">Mensalistas</span>
-            <span class="mono lista-contagem" id="listaContagem">4 pessoas</span>
+            <span class="mono lista-contagem" id="listaContagem">—</span>
           </div>
           <div class="lista-grid" id="listaPessoas" role="tabpanel" aria-label="Status de pagamento"></div>
         </section>
@@ -200,6 +209,38 @@
       </form>
 
       <p class="login-nota mono">acesso restrito · visitantes podem apenas visualizar</p>
+    </div>
+  </div>
+
+  <!-- ══════════ PAGO ATÉ (admin) ══════════ -->
+  <div class="login-overlay" id="ateModal" role="dialog" aria-modal="true" aria-labelledby="ateTitulo">
+    <div class="login-card">
+      <button class="login-fechar" data-fechar type="button" aria-label="Fechar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      <h2 class="login-titulo" id="ateTitulo"></h2>
+      <p class="login-sub">Marca de uma vez todos os meses em aberto até o mês escolhido.</p>
+      <form id="ateForm">
+        <label class="login-campo"><span>Pago até</span><select id="ateMes"></select></label>
+        <p class="ate-previa" id="atePrevia" aria-live="polite"></p>
+        <p class="login-erro" id="ateErro" role="alert"></p>
+        <button class="login-submit" id="ateSubmit" type="submit">Marcar como pago</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ══════════ PESSOAS (admin) ══════════ -->
+  <div class="login-overlay" id="pessoasModal" role="dialog" aria-modal="true" aria-labelledby="pessoasTitulo">
+    <div class="login-card card-largo">
+      <button class="login-fechar" data-fechar type="button" aria-label="Fechar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      <h2 class="login-titulo" id="pessoasTitulo">Pessoas do <em>grupo</em></h2>
+      <p class="login-sub">Mudar o nome leva o histórico junto. Se alguém saiu e outra pessoa entrou,
+        escolha o último mês de quem saiu e adicione a nova pessoa.</p>
+      <div id="pessoasLista"></div>
+      <p class="login-erro" id="pessoasErro" role="alert"></p>
+      <button class="btn-nova mono" id="btnNovaPessoa" type="button">+ Adicionar pessoa</button>
     </div>
   </div>
 

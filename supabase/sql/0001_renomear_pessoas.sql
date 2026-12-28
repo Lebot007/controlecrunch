@@ -23,6 +23,10 @@ begin
   if to_regclass('public.pagamentos') is null then
     raise exception 'Tabela public.pagamentos não encontrada. Confira se está no projeto Supabase certo.';
   end if;
+  -- Depois do 0003 existe um Pedro de verdade no grupo: este script apagaria os pagamentos dele
+  if to_regclass('public.mensalistas') is not null then
+    raise exception 'Script antigo: o 0003 já foi aplicado, não rode mais este arquivo.';
+  end if;
 end
 $$;
 
